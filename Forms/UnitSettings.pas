@@ -102,6 +102,7 @@ type
     DecodeBtn: TsCheckBox;
     UseMediaInfoBtn: TsCheckBox;
     RevertDefBtn: TsCheckBox;
+    DeleteSourceAfterEncodeBtn: TsCheckBox;
     sButton2: TsButton;
     CDCustomFileNameEdit: TsEdit;
     CDOutputFolderEdit: TsEdit;
@@ -388,6 +389,7 @@ begin
       CDEmailEdit.Text := ReadString('settings', 'cdemail', 'user@tac.com');
       CDDownloadCoverBtn.Checked := ReadBool('settings', 'cdcover', True);
       RevertDefBtn.Checked := ReadBool('settings', 'deleteinvalidoutput', True);
+      DeleteSourceAfterEncodeBtn.Checked := ReadBool('settings', 'deletesourceafterencode', False);
 
       if ReadInteger('Settings', 'Settings', 0) >= SettingsPage.PageCount then
       begin
@@ -508,6 +510,7 @@ begin
       WriteBool('settings', 'decode', DecodeBtn.Checked);
       WriteBool('settings', 'mediainfo', UseMediaInfoBtn.Checked);
       WriteBool('settings', 'deleteinvalidoutput', RevertDefBtn.Checked);
+      WriteBool('settings', 'deletesourceafterencode', DeleteSourceAfterEncodeBtn.Checked);
 
       WriteBool('settings', 'cdparanoid', CDParanoidBtn.Checked);
       WriteBool('settings', 'jitter', CDJitterBtn.Checked);
