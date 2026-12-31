@@ -13576,6 +13576,7 @@ begin
 {$REGION 'reset values block'}
       SummaryView.Items.Clear;
       FilesToCheck.Clear;
+      FSourceFilesToRecycle.Clear;
       FTimePassed := 0;
       for i := Low(FEncoders) to High(FEncoders) do
       begin
