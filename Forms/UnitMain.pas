@@ -5827,7 +5827,7 @@ begin
 
       // SHFileOperation uses the Recycle Bin only when it can preserve undo
       // information. Restrict this automatic action to local fixed drives.
-      LDriveRoot := ExtractFileDrive(LSourcePath) + '\\';
+      LDriveRoot := ExtractFileDrive(LSourcePath) + '\';
       if GetDriveType(PChar(LDriveRoot)) <> DRIVE_FIXED then
       begin
         AddToLog(0, 'Kept source because Recycle Bin handling is not guaranteed for this drive: ' + LSourcePath);
@@ -12259,6 +12259,19 @@ begin
     Timer.Enabled := False;
     TimeEdit.Text := '00:00:00';
 
+    LOutputsValid := True;
+    if SettingsForm.DeleteSourceAfterEncodeBtn.Checked or (PostEncodeList.ItemIndex = 0) or (PostEncodeList.ItemIndex = 2) then
+    begin
+      LOutputsValid := CheckOutputFiles;
+      if SettingsForm.DeleteSourceAfterEncodeBtn.Checked then
+      begin
+        if LOutputsValid and AllEncoderJobsSucceeded then
+          MoveOriginalFilesToRecycleBin
+        else
+          AddToLog(0, 'Original files were kept because the conversion queue did not pass all success checks.');
+      end;
+    end;
+
     if SettingsForm.PlayWavBtn.Checked then
     begin
       if FileExists(ExtractFileDir(Application.ExeName) + '\done.wav') then
@@ -12300,7 +12313,7 @@ begin
       0:
         begin
           // checks if all the output files created
-          if CheckOutputFiles then
+          if LOutputsValid then
           begin
             // calculate encoding speed
             if FTimePassed <= 0 then
@@ -12325,7 +12338,7 @@ begin
       2:
         begin
           // checks if all the output files created
-          if CheckOutputFiles then
+          if LOutputsValid then
           begin
             // calculate encoding speed
             if FTimePassed <= 0 then
