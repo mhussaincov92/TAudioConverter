@@ -322,6 +322,7 @@ type
     // CurrentFileIndexes: TStringList;
     Files: TStringList;
     FilesToCheck: TStringList;
+    FSourceFilesToRecycle: TStringList;
     ExtensionsForCopy: TStringList;
     CopyExtension: TStringList;
     CompressionPairs: TList<TCompressionFileNamesPair>;
@@ -409,6 +410,8 @@ type
 
     // checks output files to detect errors
     function CheckOutputFiles: Boolean;
+    function AllEncoderJobsSucceeded: Boolean;
+    procedure MoveOriginalFilesToRecycleBin;
 
     // checks a single output file
     // function CheckOutputFile(const FileIndex: integer): Boolean;
@@ -4040,6 +4043,7 @@ begin
   end;
 
   FilesToCheck.Add(RP.Output);
+  FSourceFilesToRecycle.Add(FileName);
   // RenamePairs.Add(RP);
   // rename tool
   LRenameFile := TStringList.Create;
@@ -4998,6 +5002,7 @@ begin
 
     // add list of files to be merged
     FMergeFileList.Add('file ''' + LTmpAudioFileName + '''');
+    FSourceFilesToRecycle.Add(FileName);
   end;
 end;
 
@@ -5720,6 +5725,151 @@ end;
 //
 // end;
 
+function TMainForm.AllEncoderJobsSucceeded: Boolean;
+var
+  I: Integer;
+  LEncoder: TEncoder;
+begin
+  Result := True;
+
+  for I := Low(FEncoders) to High(FEncoders) do
+  begin
+    LEncoder := FEncoders[I];
+    if Assigned(LEncoder) and (LEncoder.CommandCount > 0) then
+    begin
+      if (LEncoder.EncoderStatus <> esDone) or LEncoder.HasErrors or LEncoder.StoppedByUser then
+      begin
+        Result := False;
+        Exit;
+      end;
+    end;
+  end;
+
+  if Assigned(FMergeProcess) and (FMergeProcess.CommandCount > 0) then
+  begin
+    if (FMergeProcess.EncoderStatus <> esDone) or FMergeProcess.HasErrors or FMergeProcess.StoppedByUser then
+    begin
+      Result := False;
+      Exit;
+    end;
+  end;
+end;
+
+procedure TMainForm.MoveOriginalFilesToRecycleBin;
+var
+  I, J: Integer;
+  LSourcePath: string;
+  LOutputPath: string;
+  LRecyclePath: string;
+  LDriveRoot: string;
+  LSourceFiles: TStringList;
+  LFileOperation: TSHFileOpStruct;
+  LOperationResult: Integer;
+  LSourceIsOutput: Boolean;
+begin
+  if not SettingsForm.DeleteSourceAfterEncodeBtn.Checked then
+    Exit;
+
+  if not AllEncoderJobsSucceeded then
+  begin
+    AddToLog(0, 'Original files were kept because at least one encoder failed or was stopped.');
+    Exit;
+  end;
+
+  if FilesToCheck.Count = 0 then
+  begin
+    AddToLog(0, 'Original files were kept because no output files were registered for verification.');
+    Exit;
+  end;
+
+  LSourceFiles := TStringList.Create;
+  try
+    LSourceFiles.CaseSensitive := False;
+    LSourceFiles.Sorted := True;
+    LSourceFiles.Duplicates := dupIgnore;
+
+    // A cue sheet can create several queue entries for the same audio source.
+    // Keep only one copy of each source path.
+    for I := 0 to FSourceFilesToRecycle.Count - 1 do
+    begin
+      if Trim(FSourceFilesToRecycle[I]) = '' then
+        Continue;
+
+      LSourcePath := ExpandFileName(Trim(FSourceFilesToRecycle[I]));
+      if not FileExists(LSourcePath) then
+        Continue;
+
+      // Never recycle a path that is also one of the generated outputs.
+      LSourceIsOutput := False;
+      for J := 0 to FilesToCheck.Count - 1 do
+      begin
+        if Trim(FilesToCheck[J]) <> '' then
+        begin
+          LOutputPath := ExpandFileName(Trim(FilesToCheck[J]));
+          if SameText(LSourcePath, LOutputPath) then
+          begin
+            LSourceIsOutput := True;
+            Break;
+          end;
+        end;
+      end;
+
+      if LSourceIsOutput then
+      begin
+        AddToLog(0, 'Kept source because it is also an output file: ' + LSourcePath);
+        Continue;
+      end;
+
+      if LSourceFiles.IndexOf(LSourcePath) < 0 then
+        LSourceFiles.Add(LSourcePath);
+    end;
+
+    for I := 0 to LSourceFiles.Count - 1 do
+    begin
+      LSourcePath := LSourceFiles[I];
+
+      // SHFileOperation uses the Recycle Bin only when it can preserve undo
+      // information. Restrict this automatic action to local fixed drives.
+      LDriveRoot := ExtractFileDrive(LSourcePath) + '\';
+      if GetDriveType(PChar(LDriveRoot)) <> DRIVE_FIXED then
+      begin
+        AddToLog(0, 'Kept source because Recycle Bin handling is not guaranteed for this drive: ' + LSourcePath);
+        Continue;
+      end;
+
+      // SHFileOperation does not support extended-length paths. Keep these
+      // originals rather than risk falling back to a different delete method.
+      if Length(LSourcePath) >= MAX_PATH then
+      begin
+        AddToLog(0, 'Kept source because its path is too long for the Recycle Bin operation: ' + LSourcePath);
+        Continue;
+      end;
+
+      LRecyclePath := LSourcePath + #0#0;
+      FillChar(LFileOperation, SizeOf(LFileOperation), 0);
+      LFileOperation.Wnd := Handle;
+      LFileOperation.wFunc := FO_DELETE;
+      LFileOperation.pFrom := PChar(LRecyclePath);
+      LFileOperation.fFlags := FOF_ALLOWUNDO or FOF_NOCONFIRMATION or FOF_SILENT or FOF_NOERRORUI;
+
+      LOperationResult := SHFileOperation(LFileOperation);
+      if (LOperationResult = 0) and (not LFileOperation.fAnyOperationsAborted) and (not FileExists(LSourcePath)) then
+      begin
+        AddToLog(17, 'Moved original file to Recycle Bin: ' + LSourcePath);
+      end
+      else
+      begin
+        AddToLog(17, 'Could not move original file to Recycle Bin: ' + LSourcePath + ' (error ' + IntToStr(LOperationResult) + ')');
+      end;
+    end;
+
+    if LSourceFiles.Count = 0 then
+      AddToLog(0, 'No original source files needed recycling.');
+  finally
+    LSourceFiles.Free;
+  end;
+end;
+
 function TMainForm.CheckOutputFiles: Boolean;
 var
   i: integer;
@@ -5733,7 +5883,7 @@ begin
   for i := 0 to FilesToCheck.Count - 1 do
   begin
 
-    if (not FileExists(FilesToCheck[i])) and (CalcFileSize(FilesToCheck[i]) < 1) then
+    if (not FileExists(FilesToCheck[i])) or (CalcFileSize(FilesToCheck[i]) < 1) then
     begin
 
       // add to log
@@ -9488,6 +9638,10 @@ begin
   AudioTracks := TStringList.Create;
   Files := TStringList.Create;
   FilesToCheck := TStringList.Create;
+  FSourceFilesToRecycle := TStringList.Create;
+  FSourceFilesToRecycle.CaseSensitive := False;
+  FSourceFilesToRecycle.Sorted := True;
+  FSourceFilesToRecycle.Duplicates := dupIgnore;
   Durations := TStringList.Create;
   ExtensionsForCopy := TStringList.Create;
   CopyExtension := TStringList.Create;
@@ -9545,6 +9699,7 @@ begin
   FreeAndNil(AudioIndexes);
   FreeAndNil(Files);
   FreeAndNil(FilesToCheck);
+  FreeAndNil(FSourceFilesToRecycle);
   FreeAndNil(ExtensionsForCopy);
   FreeAndNil(Durations);
   FreeAndNil(CopyExtension);
@@ -11404,6 +11559,7 @@ var
   TotalProgress: integer;
   EncodingSpeed: Extended;
   LProcessProgress: Integer;
+  LOutputsValid: Boolean;
 begin
 
   LProcessProgress := GetMergeProgress;
@@ -11423,6 +11579,19 @@ begin
     SetProgressState(Self.Handle, tbpsNone);
     Timer.Enabled := False;
     TimeEdit.Text := '00:00:00';
+
+    LOutputsValid := True;
+    if SettingsForm.DeleteSourceAfterEncodeBtn.Checked or (PostEncodeList.ItemIndex = 0) or (PostEncodeList.ItemIndex = 2) then
+    begin
+      LOutputsValid := CheckOutputFiles;
+      if SettingsForm.DeleteSourceAfterEncodeBtn.Checked then
+      begin
+        if LOutputsValid and AllEncoderJobsSucceeded then
+          MoveOriginalFilesToRecycleBin
+        else
+          AddToLog(0, 'Original files were kept because the conversion queue did not pass all success checks.');
+      end;
+    end;
 
     if SettingsForm.PlayWavBtn.Checked then
     begin
@@ -11461,7 +11630,7 @@ begin
         begin
 
           // checks if all the output files created
-          if CheckOutputFiles then
+          if LOutputsValid then
           begin
             // calculate encoding speed
             if FTimePassed <= 0 then
@@ -12061,6 +12230,7 @@ procedure TMainForm.PositionTimerTimer(Sender: TObject);
 var
   LAllDone: Boolean;
   LEncodingSpeed: Extended;
+  LOutputsValid: Boolean;
 begin
   MainForm.Caption := FloatToStr((100 * TotalProgressBar.Position) div TotalProgressBar.Max) + '% [TAudioConverter]';
   SetProgressValue(Self.Handle, TotalProgressBar.Position, TotalProgressBar.Max);
@@ -12096,6 +12266,19 @@ begin
     SetProgressState(Self.Handle, tbpsNone);
     Timer.Enabled := False;
     TimeEdit.Text := '00:00:00';
+
+    LOutputsValid := True;
+    if SettingsForm.DeleteSourceAfterEncodeBtn.Checked or (PostEncodeList.ItemIndex = 0) or (PostEncodeList.ItemIndex = 2) then
+    begin
+      LOutputsValid := CheckOutputFiles;
+      if SettingsForm.DeleteSourceAfterEncodeBtn.Checked then
+      begin
+        if LOutputsValid and AllEncoderJobsSucceeded then
+          MoveOriginalFilesToRecycleBin
+        else
+          AddToLog(0, 'Original files were kept because the conversion queue did not pass all success checks.');
+      end;
+    end;
 
     if SettingsForm.PlayWavBtn.Checked then
     begin
@@ -12138,7 +12321,7 @@ begin
       0:
         begin
           // checks if all the output files created
-          if CheckOutputFiles then
+          if LOutputsValid then
           begin
             // calculate encoding speed
             if FTimePassed <= 0 then
@@ -12163,7 +12346,7 @@ begin
       2:
         begin
           // checks if all the output files created
-          if CheckOutputFiles then
+          if LOutputsValid then
           begin
             // calculate encoding speed
             if FTimePassed <= 0 then
@@ -13068,6 +13251,7 @@ begin
     // add cd tracks to list and start encoding
     // reset SummaryView.Items.Clear;
     FilesToCheck.Clear;
+    FSourceFilesToRecycle.Clear;
     FTimePassed := 0;
     for i := Low(FEncoders) to High(FEncoders) do
     begin
@@ -13392,6 +13576,7 @@ begin
 {$REGION 'reset values block'}
       SummaryView.Items.Clear;
       FilesToCheck.Clear;
+      FSourceFilesToRecycle.Clear;
       FTimePassed := 0;
       for i := Low(FEncoders) to High(FEncoders) do
       begin

@@ -39,6 +39,7 @@ type
     FConsoleOutput: string;
     FEncoderStatus: TEncoderStatus;
     FStoppedByUser: Boolean;
+    FHasErrors: Boolean;
     FFileNames: TStringList;
     FProcessTypes: TEncoderTypeList;
     FDurations: TStringList;
@@ -64,6 +65,8 @@ type
   public
     property ConsoleOutput: string read FConsoleOutput;
     property EncoderStatus: TEncoderStatus read FEncoderStatus;
+    property HasErrors: Boolean read FHasErrors;
+    property StoppedByUser: Boolean read FStoppedByUser;
     property CommandLines: TStringList read FCommandLines write FCommandLines;
     property Paths: TStringList read FPaths write FPaths;
     property FileNames: TStringList read FFileNames;
@@ -130,6 +133,7 @@ begin
   FFileNames := TStringList.Create;
   FEncoderStatus := esStopped;
   FStoppedByUser := False;
+  FHasErrors := False;
   FProcessTypes := TEncoderTypeList.Create;
   FDurations := TStringList.Create;
   FInfos := TStringList.Create;
@@ -367,6 +371,7 @@ begin
   // add exit info to main log
   if ExitCode <> 0 then
   begin
+    FHasErrors := True;
     MainForm.AddToLog(0, '[' + ExtractFileName(FPaths[FCommandIndex]) + '] Exit code: ' + FloatToStr(ExitCode));
     FItem.SubItems[0] := 'Error';
     FItem.StateIndex := 3;
@@ -464,6 +469,8 @@ begin
   FProcessTypes.Clear;
   FDurations.Clear;
   FStoppedByUser := False;
+  FHasErrors := False;
+  FEncoderStatus := esStopped;
   FTempFiles.Clear;
   FFileIndexes.Clear;
   FInfos.Clear;
