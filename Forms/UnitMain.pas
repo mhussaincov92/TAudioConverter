@@ -5792,10 +5792,10 @@ begin
     // Keep only one copy of each source path.
     for I := 0 to FSourceFilesToRecycle.Count - 1 do
     begin
-      if Trim(Files[I]) = '' then
+      if Trim(FSourceFilesToRecycle[I]) = '' then
         Continue;
 
-      LSourcePath := ExpandFileName(Trim(Files[I]));
+      LSourcePath := ExpandFileName(Trim(FSourceFilesToRecycle[I]));
       if not FileExists(LSourcePath) then
         Continue;
 
