@@ -322,6 +322,7 @@ type
     // CurrentFileIndexes: TStringList;
     Files: TStringList;
     FilesToCheck: TStringList;
+    FSourceFilesToRecycle: TStringList;
     ExtensionsForCopy: TStringList;
     CopyExtension: TStringList;
     CompressionPairs: TList<TCompressionFileNamesPair>;
@@ -4042,6 +4043,7 @@ begin
   end;
 
   FilesToCheck.Add(RP.Output);
+  FSourceFilesToRecycle.Add(FileName);
   // RenamePairs.Add(RP);
   // rename tool
   LRenameFile := TStringList.Create;
@@ -5000,6 +5002,7 @@ begin
 
     // add list of files to be merged
     FMergeFileList.Add('file ''' + LTmpAudioFileName + '''');
+    FSourceFilesToRecycle.Add(FileName);
   end;
 end;
 
@@ -5787,7 +5790,7 @@ begin
 
     // A cue sheet can create several queue entries for the same audio source.
     // Keep only one copy of each source path.
-    for I := 0 to Files.Count - 1 do
+    for I := 0 to FSourceFilesToRecycle.Count - 1 do
     begin
       if Trim(Files[I]) = '' then
         Continue;
@@ -9635,6 +9638,10 @@ begin
   AudioTracks := TStringList.Create;
   Files := TStringList.Create;
   FilesToCheck := TStringList.Create;
+  FSourceFilesToRecycle := TStringList.Create;
+  FSourceFilesToRecycle.CaseSensitive := False;
+  FSourceFilesToRecycle.Sorted := True;
+  FSourceFilesToRecycle.Duplicates := dupIgnore;
   Durations := TStringList.Create;
   ExtensionsForCopy := TStringList.Create;
   CopyExtension := TStringList.Create;
@@ -9692,6 +9699,7 @@ begin
   FreeAndNil(AudioIndexes);
   FreeAndNil(Files);
   FreeAndNil(FilesToCheck);
+  FreeAndNil(FSourceFilesToRecycle);
   FreeAndNil(ExtensionsForCopy);
   FreeAndNil(Durations);
   FreeAndNil(CopyExtension);
@@ -13243,6 +13251,7 @@ begin
     // add cd tracks to list and start encoding
     // reset SummaryView.Items.Clear;
     FilesToCheck.Clear;
+    FSourceFilesToRecycle.Clear;
     FTimePassed := 0;
     for i := Low(FEncoders) to High(FEncoders) do
     begin
