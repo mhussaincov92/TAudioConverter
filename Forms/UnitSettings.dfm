@@ -164,6 +164,19 @@ object SettingsForm: TSettingsForm
         SkinData.SkinSection = 'CHECKBOX'
         ImgChecked = 0
         ImgUnchecked = 0
+      object DeleteSourceAfterEncodeBtn: TsCheckBox
+        Left = 8
+        Top = 166
+        Width = 430
+        Height = 19
+        Caption = 'Move originals to Recycle Bin after successful conversion'
+        TabOrder = 9
+        Hint = 'Only moves original files after every queued output is verified.'
+        ShowHint = True
+        SkinData.SkinSection = 'CHECKBOX'
+        ImgChecked = 0
+        ImgUnchecked = 0
+      end
       end
     end
     object sTabSheet2: TsTabSheet
