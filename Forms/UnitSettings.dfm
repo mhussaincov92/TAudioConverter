@@ -164,6 +164,7 @@ object SettingsForm: TSettingsForm
         SkinData.SkinSection = 'CHECKBOX'
         ImgChecked = 0
         ImgUnchecked = 0
+      end
       object DeleteSourceAfterEncodeBtn: TsCheckBox
         Left = 8
         Top = 166
@@ -176,7 +177,6 @@ object SettingsForm: TSettingsForm
         SkinData.SkinSection = 'CHECKBOX'
         ImgChecked = 0
         ImgUnchecked = 0
-      end
       end
     end
     object sTabSheet2: TsTabSheet
